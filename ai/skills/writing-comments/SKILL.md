@@ -1,151 +1,104 @@
 ---
 name: writing-comments
-description: Use when writing a new comment on a function, class or non-obvious block, when
-  revising or shortening an existing one
-  ("this comment is too long", "make it clearer","update this comment"), or when a comment must be
-  rewritten because code moved or a reference went stale.
+description: Use when writing a new comment on a function, class or non-obvious block, when revising
+  or shortening an existing one ("this comment is too long", "make it clearer", "update this
+  comment"), or when a comment must be rewritten because code moved or a reference went stale.
 ---
 
-# Structure
+# The shape
 
-## Brief
+A comment is a brief, then core, detail, parameters and notes, then a date. The brief and the date
+are always present; every other section appears only when it has something to say.
 
-A comment is made out of @brief, one line, two at most, describing how the entity
-fits the larger picture of the module being discussed, focusing on the action it allows. That module
-can be the program, a library, a header, etc., depending on the target's scope. For example, read
-inside unistd would have the brief: "Reads n bytes from the handler and stores it in a user buffer", or
-something similar, either way, short, the action that the function does is described and only the
-action that is relevant for the library, the context of the function, etc. A counter-example would be
-"Reads n bytes from the handler and stores it in the user buffer after checking that the user buffer is
-not null". The last part of this example is a detail. So the first step is to separate detail from
-important/structural.
+    /*!
+     * @brief Reads up to `n` bytes from the handle and stores them in the caller's buffer.
+     *
+     * Core:
+     *   - Waits until data arrives.
+     *   - Is atomic with respect to other operations on the same handle.
+     *   - The buffer must stay valid until the call returns.
+     *
+     * Detail:
+     *   - A null buffer is refused before the handle is touched, so a bad call consumes no data.
+     *
+     * @param fd   The handle to read from.
+     * @param buf  Where the bytes are stored; at least `n` bytes long.
+     * @param n    The most bytes to read.
+     *
+     * @return How many bytes were stored, 0 at end of input, or -1 on error.
+     *
+     * @note Fewer than `n` bytes is not an error: the call answers with what was available.
+     *
+     * @date 2026-09-08 06:54
+     */
 
-## Date
-
-Every comment carries the date and hour it was written, as `@date YYYY-MM-DD HH:MM` on a line of
-its own at the end. A comment that is rewritten takes the date of the rewrite: the stamp says when
-the text standing there was produced, not when the target first acquired a comment.
-
-What it buys is age. A comment cannot tell a reader whether it still matches the code, but one that
-was plainly written before the last change to the target is worth distrusting, and one written
-after it is worth believing. The hour is there because several comments are usually written in one
-sitting, and the ones from the same sitting were sorted against each other, so they stand or fall
-together.
-
-In a file that uses no doxygen tags the same stamp goes on the last line, in whatever form the
-comments around it already take.
-
-The stamp belongs on comments that document something: a function, a type, a macro, a file. A
-trailing one-line comment on an enumerator or a member is not one of those, and neither is a bare
-TODO note - stamping those costs more room than their age is worth.
-
-A comment small enough to be a brief and nothing else keeps its one-line shape, with the stamp
-appended inline rather than set apart:
+A comment that fits in about four lines skips the sections and keeps the stamp inline:
 
     /*! Unrefs whatever is currently held, if anything. @date 2026-09-08 06:54 */
 
-The sectioned form starts where the content does - roughly, once the whole comment no longer fits
-in four lines. Wrapping four words in headings and blank lines costs more room than it explains,
-and a file full of that scaffolding is harder to read than the comments it was meant to organise.
+In a file without doxygen tags, the sections keep the same order under plain labels (`Params:`,
+`Note:`), in the comment style the file already has.
 
-## Core and detail
+# The sections
 
-The second part of each comment will be the description itself; this description should be split into
-two: core, the principle of the commented target, what matters about it and the reason it exists. As such, the
-core links this comment with other core principles around it; it embeds the object into the behaviour of
-the module. It must be a succinct pass over the important mechanism of the function (those mechanisms
-are the ones from "split description into detail and core"). It is also the promise of the object, for
-example, read would contain things like: "Waits for a message to arrive", "Is atomic with respect to
-other operations on the file descriptor", etc. Those are behaviours of the object "read" that will
-not change, else the object loses its meaning. The user should be asked if the model can't figure
-out what is core and what is detail.
+- **Brief** is one line, two at most. It names the action the target makes possible for the module
+  around it, and nothing else. "Reads n bytes into a user buffer" is a brief; "after checking the
+  buffer is not null" is a detail that crept into one.
+- **Core** is what the target is for: the reason it exists, the promises it makes, and what the
+  caller must guarantee. It also ties the target to the core ideas around it. It is kept succinct.
+- **Detail** is how the job happens to be done today: quirks, edge cases, strange inputs. Each
+  detail states its reason, which is what goes wrong if it changes.
+- **Parameters and returns** cover everything a user of the target touches: parameters, return
+  values, template parameters, fields the user is expected to set.
+- **Notes** hold what would surprise a user of the code, and an example when one helps. A promise
+  is never a note, and a note is never a promise.
+- **Date** is `@date YYYY-MM-DD HH:MM`, on the last line. A rewritten comment takes the date of the
+  rewrite, so a reader can compare the comment's age with the last change to the target. Trailing
+  one-line comments on members or enumerators, and bare TODOs, take no stamp.
 
-The detail part will contain (if any) quirks: behaviours that may change because the object is
-not interested in them. Those details can change inside the implementation and the object's role
-could still be achieved just as well. Edge cases and strange input conditions go into detail too.
+# Core or detail
 
-## Parameters and returns (optional)
+One question sorts a statement: would it survive any rewrite of the body?
 
-The next section after establishing the core and detail section will be the input and output section.
-If the previous section explained how the target works, this section will explain to you what it expects
-to receive and what it will output to give back to you. Any such interface should be documented if
-the object has it, params, return types, template parameters, exposed fields that the user is expected
-to mingle with, etc.
-This section makes sense only for some objects; comments for objects that have no interface should
-leave it out.
+- If it would, it is core.
+- If a rewrite could make it false while the target still does its job, it is detail.
+- If it could go either way, ask the user. Where it lands says what the target is, and that is the
+  author's to decide.
 
-## Notes, examples (optional)
+# Size
 
-If there are things that are unexpected for someone using this code, reading this comment, or if an
-example makes things easier, then this section should be included in the comment. Those should not
-be included in the core, and the reverse holds too: if something is core, it can't be a note.
+- Write the comment in full first and shrink it afterwards. A comment composed straight to a small
+  size was never researched, and nobody can tell which sections were considered and cut.
+- When a size is asked for, cut in this order: notes, detail, parameters, core. Finish with one
+  section before touching the next.
+- Drop a section whole before thinning it into something that no longer says anything.
+- The brief and the date are never dropped.
+- A cut that reaches core means the size is wrong for this target, or the statement was never
+  core. Say which, instead of quietly obeying the number.
 
-## Size
+# Checking against the code
 
-A comment is always written in full first and shrunk afterwards, never composed straight to the
-target size. Writing it whole is what forces the research to happen: the code has to be read
-closely enough to say what belongs in every section, and core has to be separated from detail
-before there is anything to give up. A comment composed directly at a small size skips both steps,
-and what comes out looks like a short comment while being an unresearched one, because the sections
-that were never written cannot be told apart from the sections that were considered and cut.
+A comment is checked against what the code does, never against what the previous comment said.
 
-Should a size be specified for the comment, the sections give way in a fixed order: notes first,
-then detail, then parameters, then core. Each one is shrunk, and dropped entirely if that is not
-enough, before the next is touched, so the cuts land on the least essential part of the comment
-first. The brief and the date are never dropped: in some form, however short, they are the minimum a
-comment can be.
+1. List what the target does that can be observed from outside: what it changes, what it gives
+   back, what it refuses to do, what it leaves behind.
+2. Make every item appear in a section, or leave it out on purpose.
+3. Refile any behaviour that no section wanted. The caller can see it, so it is not a detail; if it
+   is not a promise either, it belongs in parameters or notes.
 
-A section is given up whole rather than thinned past the point where it still says something. Half
-a note explains nothing, and a detail with its reason cut out is worse than no detail at all, since
-it names a mechanism without saying what happens if it changes.
+A comment that describes three of five behaviours is worse than one that describes none: it reads
+as complete, so the reader stops looking.
 
-Cuts reaching the core are a signal, not merely a cost. If a size forces something out of core,
-either the size asked for is wrong for this target, or what was sitting in core was never core to
-begin with. Both are worth saying out loud rather than quietly obeying the number.
+# Revising an existing comment
 
-# Process
+A comment is not edited in place. Trimming words keeps the shape, which is usually the defect, and
+cannot find a fact that was missing.
 
-## Check the comment against the code
-
-Before a comment is considered done it should be checked against what the code actually does, not
-against what the previous comment said. List the things the target does that can be observed from
-outside it: what it changes, what it gives back, what it refuses to do, what it leaves behind.
-Every item on that list should then either appear in one of the sections above, or be left out on
-purpose. A comment that describes three of five behaviours is worse than one that describes none,
-because it reads as complete and so it stops the reader from looking any further.
-
-This check is also where the core and detail split gets tested. If an observed behaviour finds no
-section that wants it, it was usually misfiled: the caller can see it, so it is not a detail, and if
-it is not a promise either then it belongs in parameters or in notes.
-
-## Revising an existing comment
-
-An existing comment should not be edited in place. Prose keeps its shape when it is edited, and the
-shape is usually what is wrong with it, so trimming words gives a smaller comment with the same
-defect. The facts should be taken out of it first: list what the old comment knows, one item per
-fact, ignoring the order they were written in. Duplicates collapse, and a surprising number of long
-comments say the same thing twice in different words.
-
-Each fact is then kept or dropped. Anything the reader can get from the code itself goes. A story
-about how something was discovered is reduced to the finding and its date. A reference to something
-outside this repository is either restated in general terms or removed, since the reader cannot
-follow it. What survives is sorted into brief, core, detail, parameters and notes as if the comment
-were being written for the first time, and then checked against the code as above.
-
-Whatever was dropped should be reported to whoever asked for the revision. Shrinking a comment
-throws knowledge away quietly, and that is the one real risk in doing it.
-
-# Helpers
-
-## Split description into detail and core
-
-The general description of everything that a target object does (function, structure, etc.) can be
-further split into detail and core. Core ideas are the ones that are important for what that object
-does; the object can't exist without them, or its use would be altered. Detail is a means to reach
-an end: details can change, the core idea should not.
-
-# Example
-
-`examples/comments/force_release.md`, kept beside this skill in the same plugin, walks the structure
-through a real revision: the function, two failed rewrites, and the sorted result, with the
-reasoning behind every core/detail call.
+1. Take the facts out: one item per fact, ignoring the order they were written in. Duplicates
+   collapse.
+2. Keep or drop each fact. Drop what the code already says and general knowledge that is not about
+   this code. Reduce a discovery story to the finding and its date. Restate or remove a reference
+   to anything outside the repository.
+3. Sort what survives into the sections, as if writing the comment for the first time.
+4. Check the result against the code, as above.
+5. Report what was dropped to whoever asked. Shrinking a comment throws knowledge away quietly.
