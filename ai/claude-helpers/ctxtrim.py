@@ -225,7 +225,8 @@ def ask_claude(prompt, text, model, cli="claude"):
         # instead of summarizing. So: a role that it is not a participant, the material between
         # two clear marks, the instruction repeated after it, no session saved for the call, and
         # an empty folder to run in (not the project the conversation is about). 14-10-2026
-        cmd = ["claude", "-p", "--model", model, "--no-session-persistence",
+        cmd = ["claude", "-p"] + (["--model", model] if model else []) + [
+               "--no-session-persistence",
                "--append-system-prompt", HEADLESS_ROLE,
                "Follow the INSTRUCTIONS at the top of the input exactly."]
         text = ("INSTRUCTIONS:\n" + prompt + "\n\n=== INPUT START ===\n" + text
@@ -237,7 +238,10 @@ def ask_claude(prompt, text, model, cli="claude"):
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
     if r.returncode != 0:
-        raise RuntimeError(f"claude -p failed ({r.returncode}): {(r.stderr or '')[:500]}")
+        # The reason can come on stdout, as a model refusal does ("There's an issue with the
+        # selected model ..."), not only on stderr. 13-12-2026-00:15
+        why = ((r.stderr or "") + (r.stdout or "")).strip()
+        raise RuntimeError(f"claude -p failed ({r.returncode}): {why[:500]}")
     return r.stdout.strip()
 
 

@@ -321,6 +321,35 @@ def session_effort(sf):
             size *= 4
 
 
+def session_model(sf):
+    """Answers the model the session in `sf` last ran on, as its file tells it, or None: the model
+    named on the newest assistant reply. A window routed to a gateway names a model only that
+    gateway serves, so a summary asked for by a fixed model name fails there (`claude -p`: "There's
+    an issue with the selected model"). The session's own model is the one known to work.
+    @date 13-12-2026-00:15"""
+    with open(sf, "rb") as f:
+        end = f.seek(0, os.SEEK_END)
+        size = 1 << 16
+        while True:
+            start = max(0, end - size)
+            f.seek(start)
+            lines = f.read(end - start).split(b"\n")[1 if start else 0:]
+            for line in reversed(lines):
+                if b'"model"' not in line:
+                    continue
+                try:
+                    r = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(r, dict) and r.get("type") == "assistant":
+                    model = (r.get("message") or {}).get("model")
+                    if isinstance(model, str) and model:
+                        return model
+            if not start:
+                return None
+            size *= 4
+
+
 def is_idle(sf, pid):
     """Answers whether the session in `sf`, run by process `pid`, is idle: nothing written to its
     file for QUIET_S seconds, its last message a finished answer of the model -- or the output of

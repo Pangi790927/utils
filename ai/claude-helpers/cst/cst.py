@@ -103,7 +103,8 @@ def main(argv):
     function, prints what to run claude with again. @date 10-10-2026, 24-10-2026-19:25"""
     p = argparse.ArgumentParser(description="Trim the Claude Code session you are in, in place, "
                                             "and resume it by itself.")
-    p.add_argument("--model", default="claude-opus-5-5", help="model that writes the summary")
+    p.add_argument("--model", default=None,
+                   help="model that writes the summary; by default the one the session runs on")
     p.add_argument("--keep", type=float, default=0.5,
                    help="share of the conversation kept verbatim")
     p.add_argument("--take-request", metavar="SHELL",
@@ -125,12 +126,17 @@ def main(argv):
     if not here:
         return 1
     sid, cpid, path = here
+    # The session's own model is the one this window is known to serve; a fixed name fails on a
+    # window routed to a gateway. Without either, claude's configured model decides. 13-12-2026-00:15
+    o.model = o.model or common.session_model(path)
     why = common.launch_helper(driver, __file__, sid, cpid,
-                               ["--model", o.model, "--keep", str(o.keep)], sf=path)
+                               (["--model", o.model] if o.model else []) + ["--keep", str(o.keep)],
+                               sf=path)
     if why:
         print(f"cst: {why}")
         return 1
-    print(f"cst: trimming session {sid[:8]} in the background (summary by {o.model}); it will end "
+    print(f"cst: trimming session {sid[:8]} in the background (summary by "
+          f"{o.model or 'the model claude is configured with'}); it will end "
           f"and come back by itself in a few minutes. Nothing to do meanwhile; do not type in "
           f"this session until it is back. Log: {LOG}")
     return 0

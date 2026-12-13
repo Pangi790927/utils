@@ -222,7 +222,10 @@ def reopen(o):
         log(f"reopen: no script in '{o.reopen_cmdline}'; the session stays as it was")
         return
     log(f"reopen: cmd /k {line!r} in {o.cwd}")
-    subprocess.Popen(["cmd.exe", "/k", f'"{line}"'], cwd=o.cwd,
+    # One string, not a list: a list would have its quotes escaped with backslashes, which cmd
+    # does not read, and the console would open at "is not recognized as an internal command".
+    # 13-12-2026-23:55
+    subprocess.Popen(f'cmd.exe /k "{line}"', cwd=o.cwd,
                      creationflags=subprocess.CREATE_NEW_CONSOLE)
 
 
