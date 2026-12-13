@@ -1,2 +1,3 @@
-# Agnos
-Agnos is a coding agent.
+# <NAME>
+
+<Proj description>

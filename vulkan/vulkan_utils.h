@@ -2926,14 +2926,15 @@ inline vc::ret_t device_t::init() {
 
     dev_feat.samplerAnisotropy = VK_TRUE;
 
-    VkPhysicalDeviceVulkan12Features vk11_features {
-        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
-        .pNext = nullptr,
-    };
-    VkPhysicalDeviceFeatures2 supported_feat2 {
-        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2,
-        .pNext = &vk11_features,
-    };
+    /* Both structs are zeroed whole and then set, as dev_feat is above: a list that names only
+    some of a struct's fields makes g++ warn of every field it leaves out
+    (-Wmissing-field-initializers), 50 times in each file that includes this header.
+    12-12-2026-06:38 */
+    VkPhysicalDeviceVulkan12Features vk11_features{};
+    vk11_features.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES;
+    VkPhysicalDeviceFeatures2 supported_feat2{};
+    supported_feat2.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
+    supported_feat2.pNext = &vk11_features;
     /* Query which Vulkan 1.2 features this GPU/driver actually supports, and request exactly
     those - requesting an unsupported feature is spec-invalid, and at least one real driver/loader
     combination (observed: AMD RX 6600 + amdvlk64.dll) crashes vkCreateDevice() instead of cleanly
@@ -6312,8 +6313,13 @@ inline std::string to_string(VkQueueFlagBits flags) {
         ret += "VK_QUEUE_VIDEO_ENCODE_BIT_KHR, ";
     if (flags & VK_QUEUE_OPTICAL_FLOW_BIT_NV)
         ret += "VK_QUEUE_OPTICAL_FLOW_BIT_NV, ";
+/* VK_QUEUE_DATA_GRAPH_BIT_ARM is an enum value of the VK_ARM_data_graph extension, which Vulkan
+headers 1.4.309 do not have yet; the header defines VK_ARM_data_graph where it declares it.
+11-12-2026-18:40 */
+#ifdef VK_ARM_data_graph
     if (flags & VK_QUEUE_DATA_GRAPH_BIT_ARM)
         ret += "VK_QUEUE_DATA_GRAPH_BIT_ARM, ";
+#endif
     return ret + "]";
 }
 
