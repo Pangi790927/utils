@@ -396,11 +396,11 @@ def switch(o, rewrite, done, drv):
 
 def helper_options(p):
     """Adds to parser `p` the options a helper gets about the session it serves.
-    @date 24-10-2026-19:25, 02-11-2026-11:45"""
+    @date 24-10-2026-19:25, 02-11-2026-11:45, 13-12-2026-23:20"""
     p.add_argument("--helper", action="store_true", help=argparse.SUPPRESS)
     for name, kind in (("--sid", str), ("--claude-pid", int), ("--shell-pid", int),
                        ("--cmdline", str), ("--cwd", str), ("--shell", str), ("--bg-id", str),
-                       ("--bg-name", str), ("--effort", str)):
+                       ("--bg-name", str), ("--effort", str), ("--reopen-cmdline", str)):
         p.add_argument(name, type=kind, help=argparse.SUPPRESS)
 
 

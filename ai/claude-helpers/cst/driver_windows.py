@@ -5,7 +5,9 @@ on Windows. common.switch() calls it; driver_linux.py does the same on Linux.
   - A session in a console: `/exit`, then the launch command with `--resume <id>`, are typed into
     its console (inject.ps1). cst refuses to run unless claude was started at a cmd or PowerShell
     prompt that reads the console again once claude exits, since nothing else would take that
-    command.
+    command -- except when the prompt was a one-shot cmd running a wrapper (`cmd /c wrapper.cmd`):
+    that console is gone once claude exits, so the session comes back in a new console that runs
+    the wrapper again with `--resume <id>` (reopen). 13-12-2026-23:20
   - A background session (`claude --bg`, the agent view): `claude stop <id>`, then
     `claude --bg --resume <id>`. A console that showed it through `claude attach`, at a cmd or
     PowerShell prompt, gets `claude attach <id>` typed into it once that `claude attach` has
@@ -193,15 +195,54 @@ def bring_back(o):
     """Brings the ended session `o` names back under its id: a background session with
     `claude --bg --resume <id>`, after which the consoles that showed it attach again (reattach);
     a session in a console by typing the launch command, at the session's effort, with
-    `--resume <id>` into it. @date 10-10-2026, 28-10-2026-11:35, 02-11-2026-11:45"""
+    `--resume <id>` into it -- or, when that console was a one-shot cmd running a wrapper (see
+    where), by opening a new console that runs the wrapper again, at the same effort (reopen).
+    @date 10-10-2026, 28-10-2026-11:35, 02-11-2026-11:45, 13-12-2026-23:20"""
     # A flag given here would start a copy under a new id, so the session comes back with the
     # options its daemon saved, its effort among them. 02-11-2026-11:45
     if o.bg_id:
         log(f"claude --bg --resume {o.sid}: {run_claude(['--bg', '--resume', o.sid], o.cwd)}")
         reattach(o)
         log(f"by hand: claude attach {o.bg_id}")
+    elif getattr(o, "reopen_cmdline", None):
+        reopen(o)
     else:
         inject(o.shell_pid, resume_command(o.cmdline, o.sid, o.effort))
+
+
+def reopen(o):
+    """Opens a new console that runs the wrapper `o.reopen_cmdline` names again with `--resume
+    <id>` in place of what it was given, for a session whose console was a one-shot cmd: that
+    console is gone with claude, and nothing could be typed into it. The wrapper is run, not
+    bare `claude`, because it is what sets that session's environment. `/k` keeps the new console
+    at a prompt afterwards, so a later cst run from it can type there.
+    @date 13-12-2026-23:20"""
+    line = reopen_line(o.reopen_cmdline, o.sid, getattr(o, "effort", None))
+    if not line:
+        log(f"reopen: no script in '{o.reopen_cmdline}'; the session stays as it was")
+        return
+    log(f"reopen: cmd /k {line!r} in {o.cwd}")
+    subprocess.Popen(["cmd.exe", "/k", f'"{line}"'], cwd=o.cwd,
+                     creationflags=subprocess.CREATE_NEW_CONSOLE)
+
+
+def reopen_line(cmdline, sid, effort=None):
+    """Answers the command line that runs again the wrapper a one-shot cmd was given, at `effort`
+    when given, with `--resume <sid>` in place of its arguments, or "" when no script can be read
+    from `cmdline`. The script is the longest opening of the text that names an existing file, so
+    a path with spaces is recognised without trusting cmd's quoting, which splits them apart.
+    @date 13-12-2026-23:20"""
+    toks = [t.strip('"').strip() for t in shlex.split(cmdline, posix=False)][1:]
+    toks = [t for t in toks if t and not re.fullmatch(r"[/-][A-Za-z]+", t)]  # drop /c, /s, ...
+    text = " ".join(toks)
+    for cut in [m.start() for m in re.finditer(r"\s-", text)] + [len(text)]:
+        script = text[:cut].strip().strip('"')
+        if script and os.path.isfile(script):
+            tail = text[cut:].strip()
+            args = [t.strip('"') for t in shlex.split(tail, posix=False)] if tail else []
+            return " ".join([f'"{script}"'] +
+                            [f'"{t}"' if " " in t else t for t in relaunch_args(args, sid, effort)])
+    return ""
 
 
 def after_back(o, sf):
@@ -228,7 +269,10 @@ def where(cpid, sid):
     """Answers the helper options that tell where session `sid`, run by `cpid`, is shown and how it
     comes back, or a str saying why it could not come back: a background session by its short id
     and folder, as `claude agents --json` lists it; a session in a console by the prompt that
-    started its claude (not_a_prompt). @date 24-10-2026-19:25, 28-10-2026-11:35"""
+    started its claude (not_a_prompt) -- except when that prompt was a one-shot cmd running a
+    wrapper, whose console is gone with claude: then the options name the wrapper's command line,
+    and bring_back reopens it in a new console (reopen). @date 24-10-2026-19:25,
+    28-10-2026-11:35, 13-12-2026-23:20"""
     entry = agent_entry(cpid)
     if (entry or {}).get("kind") == "background" and entry.get("id"):
         return ["--cwd", entry.get("cwd") or os.getcwd(), "--bg-id", entry["id"], "--bg-name",
@@ -236,6 +280,16 @@ def where(cpid, sid):
     shell_pid, cmdline = proc_info(cpid)
     why = not_a_prompt(cpid, shell_pid)
     if why:
+        if why.startswith("the cmd.exe"):
+            try:
+                parent = proc_info(shell_pid)[1]
+            except (OSError, ValueError, KeyError, TypeError, IndexError,
+                    subprocess.SubprocessError):
+                parent = ""
+            if parent and re.search(r'(?i)\s/[ck]\s', parent + " "):
+                # The helper's own folder is the one cst was run in, the session's folder.
+                return ["--reopen-cmdline", parent, "--cwd", os.getcwd(),
+                        "--shell-pid", str(shell_pid), "--cmdline", cmdline]
         return (f"{why}, so nothing would bring the session back once it ends. End it, start "
                 f"it again with `claude --resume {sid}` at a cmd or PowerShell prompt in the "
                 f"same folder, and run this again.")
